@@ -89,13 +89,12 @@ import com.example.ui.theme.TextMuted
 
 @Composable
 fun CodeEditorScreen(
-    isCodingActive: Boolean,
     openTabs: List<OpenFileTab>,
     activeTab: OpenFileTab?,
     diagnostics: List<DiagnosticItem>,
     settings: IdeSettings,
     showDiagnosticsDrawer: Boolean,
-    onGoToManualInput: () -> Unit,
+    onAutoFix: () -> Unit,
     onToggleDiagnosticsDrawer: () -> Unit,
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
@@ -114,7 +113,7 @@ fun CodeEditorScreen(
     var caseSensitive by remember { mutableStateOf(false) }
     var currentMatchIndex by remember { mutableIntStateOf(0) }
 
-    if (!isCodingActive || activeTab == null) {
+    if (activeTab == null) {
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -124,25 +123,19 @@ fun CodeEditorScreen(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Waiting for Your Code...",
+                    text = "No File Open",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = AmberWarning,
+                    color = MaterialTheme.colorScheme.onBackground,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Manual Coding Mode is active. The editor stays disabled until you paste your code into the coding input box and click Start Coding.",
+                    text = "Select a file from the Files tab or generate an app on Home to inspect and edit its source code.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                androidx.compose.material3.Button(
-                    onClick = onGoToManualInput,
-                    modifier = Modifier.testTag("editor_go_to_paste_btn")
-                ) {
-                    Text("Go to Code Input Box")
-                }
             }
         }
         return
@@ -345,6 +338,14 @@ fun CodeEditorScreen(
                         text = "$errCount E / $warnCount W",
                         color = if (errCount > 0) CrimsonError else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                if (diagnostics.any { it.severity == DiagnosticSeverity.ERROR }) {
+                    TextButton(
+                        onClick = onAutoFix,
+                        modifier = Modifier.testTag("editor_autofix_btn")
+                    ) {
+                        Text("Auto-Fix", color = CyanPrimary, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

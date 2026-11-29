@@ -61,7 +61,6 @@ import com.example.ui.theme.IdeSurfaceElevated
 
 @Composable
 fun IdeTopHeaderBar(
-    isCodingActive: Boolean,
     activeProject: ProjectSummary?,
     errorCount: Int,
     warningCount: Int,
@@ -87,21 +86,21 @@ fun IdeTopHeaderBar(
                     modifier = Modifier
                         .size(10.dp)
                         .clip(CircleShape)
-                        .background(if (isCodingActive && activeProject != null) EmeraldSecondary else AmberWarning)
+                        .background(if (activeProject != null) EmeraldSecondary else AmberWarning)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isCodingActive && activeProject != null) activeProject.name else "ForgeIDE • Manual Mode",
+                        text = activeProject?.name ?: "ForgeIDE App Builder",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (isCodingActive && activeProject != null) activeProject.packageName else "Waiting for Your Code...",
+                        text = activeProject?.packageName ?: "Generate or open an Android app",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isCodingActive) MaterialTheme.colorScheme.onSurfaceVariant else AmberWarning,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -136,7 +135,7 @@ fun IdeTopHeaderBar(
 
                 IconButton(
                     onClick = onBuildClick,
-                    enabled = isCodingActive && activeProject != null && buildState !is BuildState.Building,
+                    enabled = activeProject != null && buildState !is BuildState.Building,
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("top_build_button")
@@ -151,14 +150,14 @@ fun IdeTopHeaderBar(
                         Icon(
                             imageVector = Icons.Default.Build,
                             contentDescription = "Build APK",
-                            tint = if (isCodingActive) CyanPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (activeProject != null) CyanPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
                 FilledTonalButton(
                     onClick = onRunClick,
-                    enabled = isCodingActive && activeProject != null,
+                    enabled = activeProject != null,
                     modifier = Modifier
                         .height(40.dp)
                         .testTag("top_run_button"),
@@ -199,7 +198,6 @@ fun IdeTopHeaderBar(
 
 @Composable
 fun BottomApkActionBar(
-    isCodingActive: Boolean,
     latestArtifact: ApkArtifact?,
     buildState: BuildState,
     isDownloading: Boolean,
@@ -209,6 +207,8 @@ fun BottomApkActionBar(
     onInstallClick: (ApkArtifact) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val verifiedArtifact = latestArtifact?.takeIf { it.existsOnDisk() }
+
     Surface(
         color = IdeSurfaceElevated,
         modifier = modifier
@@ -221,7 +221,7 @@ fun BottomApkActionBar(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (latestArtifact != null) {
+            if (verifiedArtifact != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -240,18 +240,19 @@ fun BottomApkActionBar(
                         Spacer(modifier = Modifier.width(6.dp))
                         Column {
                             Text(
-                                text = latestArtifact.fileName,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                text = "APK BUILD SUCCESSFUL – READY TO DOWNLOAD!",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldSecondary,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = buildString {
-                                    append(IdeViewModel.formatSize(latestArtifact.sizeBytes))
+                                    append(verifiedArtifact.fileName)
                                     append(" • ")
-                                    append(latestArtifact.buildType.label)
-                                    if (latestArtifact.downloadedDisplayPath != null) {
+                                    append(IdeViewModel.formatSize(verifiedArtifact.sizeBytes))
+                                    if (verifiedArtifact.downloadedDisplayPath != null) {
                                         append(" • Saved to Downloads")
                                     }
                                 },
@@ -272,13 +273,13 @@ fun BottomApkActionBar(
             ) {
                 Button(
                     onClick = {
-                        if (latestArtifact != null) {
-                            onDownloadClick(latestArtifact)
+                        if (verifiedArtifact != null) {
+                            onDownloadClick(verifiedArtifact)
                         } else {
                             onBuildClick(BuildType.DEBUG)
                         }
                     },
-                    enabled = (latestArtifact != null || (isCodingActive && hasActiveProject)) && !isDownloading && buildState !is BuildState.Building,
+                    enabled = (verifiedArtifact != null || hasActiveProject) && !isDownloading && buildState !is BuildState.Building,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -297,23 +298,23 @@ fun BottomApkActionBar(
                         )
                     } else {
                         Icon(
-                            imageVector = if (latestArtifact != null) Icons.Default.Download else Icons.Default.Build,
+                            imageVector = if (verifiedArtifact != null) Icons.Default.Download else Icons.Default.Build,
                             contentDescription = "Download APK",
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (latestArtifact != null) "DOWNLOAD APK" else "BUILD & DOWNLOAD APK",
+                        text = if (verifiedArtifact != null) "DOWNLOAD APK" else "BUILD & DOWNLOAD APK",
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                if (latestArtifact != null) {
+                if (verifiedArtifact != null) {
                     OutlinedButton(
-                        onClick = { onInstallClick(latestArtifact) },
+                        onClick = { onInstallClick(verifiedArtifact) },
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("bottom_install_apk_button"),

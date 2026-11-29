@@ -231,31 +231,32 @@ private fun BuildConsolePane(
         // Build Result Status Card
         when (buildState) {
             is BuildState.Success -> {
-                Surface(
-                    color = EmeraldContainer.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, EmeraldSecondary, RoundedCornerShape(14.dp))
-                        .testTag("build_success_banner")
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = EmeraldSecondary)
-                            Column {
-                                Text(
-                                    text = "BUILD SUCCESSFUL!",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = EmeraldSecondary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Your APK is ready.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                if (buildState.artifact.existsOnDisk()) {
+                    Surface(
+                        color = EmeraldContainer.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, EmeraldSecondary, RoundedCornerShape(14.dp))
+                            .testTag("build_success_banner")
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = EmeraldSecondary)
+                                Column {
+                                    Text(
+                                        text = "APK BUILD SUCCESSFUL – READY TO DOWNLOAD!",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = EmeraldSecondary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Pushed to Downloads tab and verified on disk.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
-                        }
                         Text(
                             text = "${buildState.artifact.fileName} • ${IdeViewModel.formatSize(buildState.artifact.sizeBytes)} • Built in ${buildState.durationMs}ms",
                             style = MaterialTheme.typography.labelMedium,
@@ -280,6 +281,7 @@ private fun BuildConsolePane(
                             }
                         }
                     }
+                }
                 }
             }
 

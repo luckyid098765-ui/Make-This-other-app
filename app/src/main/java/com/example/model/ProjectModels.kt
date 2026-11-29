@@ -6,9 +6,52 @@ enum class IdeTab(val label: String) {
     EDITOR("Editor"),
     PREVIEW("Preview"),
     CONSOLE("Console"),
-    APKS("APKs"),
+    APKS("Downloads"),
     SETTINGS("Settings")
 }
+
+enum class AppIconStyle(val label: String) {
+    ROCKET("Rocket"),
+    BOLT("Bolt"),
+    GAMEPAD("Gamepad"),
+    MUSIC("Music"),
+    CALCULATOR("Calc"),
+    BROWSER("Web"),
+    ANDROID("Android"),
+    STAR("Star")
+}
+
+data class AppIconConfig(
+    val style: AppIconStyle = AppIconStyle.ROCKET,
+    val accentHex: String = "#38BDF8",
+    val customImageUri: String? = null
+)
+
+data class DailyQuotaState(
+    val dateKey: String = "",
+    val usedToday: Int = 0,
+    val dailyLimit: Int = 3
+) {
+    val remainingToday: Int get() = (dailyLimit - usedToday).coerceAtLeast(0)
+    val canGenerate: Boolean get() = usedToday < dailyLimit
+}
+
+data class GitHubWorkflowArtifact(
+    val id: Long,
+    val name: String,
+    val sizeInBytes: Long,
+    val archiveDownloadUrl: String
+)
+
+data class GitHubWorkflowRunSummary(
+    val id: Long,
+    val name: String,
+    val status: String,
+    val conclusion: String?,
+    val htmlUrl: String,
+    val createdAt: String,
+    val artifacts: List<GitHubWorkflowArtifact> = emptyList()
+)
 
 enum class ProjectKind(val displayName: String) {
     APP("Android App"),
@@ -50,7 +93,7 @@ enum class CodeLanguage(val displayName: String, val extensions: List<String>) {
     GRADLE("Gradle", listOf("gradle")),
     JSON("JSON", listOf("json")),
     MARKDOWN("Markdown", listOf("md")),
-    TEXT("Text", listOf("txt", "properties", "pro"));
+    TEXT("Text", listOf("txt", "properties", "pro", "yml", "yaml"));
 
     companion object {
         fun fromFileName(fileName: String): CodeLanguage {
@@ -138,7 +181,12 @@ data class ApkArtifact(
     val createdAt: Long,
     val downloadedUri: String? = null,
     val downloadedDisplayPath: String? = null
-)
+) {
+    fun existsOnDisk(): Boolean {
+        val f = java.io.File(internalFilePath)
+        return f.exists() && f.length() > 0L
+    }
+}
 
 enum class TerminalLevel { COMMAND, OUTPUT, SUCCESS, WARNING, ERROR }
 
@@ -167,7 +215,11 @@ data class IdeSettings(
     val buildMode: BuildMode = BuildMode.ON_DEVICE,
     val cloudBuildUrl: String = "",
     val cloudBuildToken: String = "",
-    val buildTimeoutSeconds: Int = 60
+    val buildTimeoutSeconds: Int = 60,
+    val githubOwner: String = "",
+    val githubRepo: String = "",
+    val githubBranch: String = "main",
+    val githubToken: String = ""
 )
 
 data class OpenFileTab(

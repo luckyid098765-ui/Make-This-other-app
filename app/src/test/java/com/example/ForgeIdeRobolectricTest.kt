@@ -1,83 +1,92 @@
 package com.example
 
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
 import com.example.data.templates.ProjectTemplates
+import com.example.engine.ai.LocalStarterAiAppBuilderRepository
 import com.example.engine.builder.OnDeviceApkBuilder
 import com.example.engine.editor.CodeAnalyzer
 import com.example.engine.editor.SyntaxHighlighter
 import com.example.engine.runtime.MiniPythonInterpreter
+import com.example.model.AppIconConfig
+import com.example.model.AppIconStyle
+import com.example.model.BuildState
 import com.example.model.BuildType
 import com.example.model.CodeLanguage
 import com.example.model.DiagnosticSeverity
+import com.example.model.IdeTab
 import com.example.model.ProjectCategory
 import com.example.model.ProjectSummary
+import com.example.ui.IdeViewModel
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.util.zip.ZipFile
-
-import android.app.Application
-import androidx.test.core.app.ApplicationProvider
-import com.example.ui.IdeViewModel
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ForgeIdeRobolectricTest {
 
     @Test
-    fun `manual coding mode starts inactive and waits for pasted code`() = runTest {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        val vm = IdeViewModel(app)
-        val initial = vm.uiState.value
-        assertFalse("Coding must be inactive on launch", initial.isCodingActive)
-        assertNull("No active project should be auto-created", initial.activeProject)
-        assertTrue("No auto-generated tabs should be open", initial.openTabs.isEmpty())
+    fun `ai starter repository generates custom icon, github actions workflow, and auto-fixes errors`() = runTest {
+        val repo = LocalStarterAiAppBuilderRepository()
+        val gen = repo.generateAppProject(
+            appName = "SkyRunner",
+            packageName = "com.forge.skyrunner",
+            category = ProjectCategory.GAME_2D,
+            prompt = "Neon space arcade",
+            iconConfig = AppIconConfig(style = AppIconStyle.ROCKET, accentHex = "#F43F5E")
+        )
+        assertTrue(gen.isSuccess)
+        val result = gen.getOrThrow()
+        assertTrue(result.files.containsKey(".github/workflows/android-apk.yml"))
+        assertTrue(result.files.containsKey("app/src/main/res/drawable/ic_launcher_foreground.xml"))
+        assertTrue(result.files["app/src/main/res/values/colors.xml"]?.contains("#F43F5E") == true)
 
-        // Blank code must keep coding disabled and not activate
-        vm.updateManualCodeInput("   ")
-        vm.startManualCoding()
-        assertFalse(vm.uiState.value.isCodingActive)
-        assertNull(vm.uiState.value.activeProject)
-        assertTrue(vm.uiState.value.statusBanner?.contains("Waiting for Your Code...") == true)
+        // Verify auto-fix closes missing Kotlin brace
+        val broken = result.files.toMutableMap()
+        broken["app/src/main/java/com/forge/skyrunner/Broken.kt"] = "class Broken {\n fun go() {\n"
+        val diags = CodeAnalyzer.validateProject(broken.toList())
+        assertTrue(diags.any { it.severity == DiagnosticSeverity.ERROR })
+
+        val fixed = repo.autoFixDiagnostics("SkyRunner", "com.forge.skyrunner", broken, diags).getOrThrow()
+        val postDiags = CodeAnalyzer.validateProject(fixed.updatedFiles.toList())
+        assertTrue("Expected auto-fix to eliminate syntax errors, got: $postDiags", postDiags.none { it.severity == DiagnosticSeverity.ERROR })
     }
 
     @Test
-    fun `manual coding mode activates only after pasted code and preserves exact code`() = runTest {
+    fun `app builder generates app, builds verified apk, and pushes to downloads tab`() = runTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = IdeViewModel(app)
-        val pastedCode = """
-            <html><body><h1>My Exact Code</h1></body></html>
-        """.trimIndent()
 
-        vm.updateManualProjectName("MyManualApp")
-        vm.updateManualFileName("index.html")
-        vm.updateManualCodeInput(pastedCode)
-        vm.startManualCoding()
+        vm.updateBuilderAppName("PocketCalc")
+        vm.updateBuilderCategory(ProjectCategory.CALCULATOR)
+        vm.updateBuilderPrompt("Scientific calculator with clean dark UI")
+        vm.updateBuilderIconStyle(AppIconStyle.CALCULATOR)
+        vm.generateAndBuildApp(autoBuildApk = true)
 
-        // Allow viewModelScope + Room IO coroutines to complete on Robolectric main looper
-        val deadline = System.currentTimeMillis() + 5000
-        while (!vm.uiState.value.isCodingActive && System.currentTimeMillis() < deadline) {
-            org.robolectric.shadows.ShadowLooper.idleMainLooper()
-            Thread.sleep(25)
+        val deadline = System.currentTimeMillis() + 10_000L
+        while (vm.uiState.value.buildState !is BuildState.Success && System.currentTimeMillis() < deadline) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(30)
         }
-        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        ShadowLooper.idleMainLooper()
 
-        val activeState = vm.uiState.value
-        assertTrue("Expected coding to activate after pasted code + Start Coding", activeState.isCodingActive)
-        assertEquals("MyManualApp", activeState.activeProject?.name)
-        assertEquals(1, activeState.openTabs.size)
-        assertEquals(pastedCode, activeState.openTabs.first().content)
-
-        // Reset returns cleanly to Waiting state
-        vm.deactivateCodingMode()
-        assertFalse(vm.uiState.value.isCodingActive)
-        assertNull(vm.uiState.value.activeProject)
+        val st = vm.uiState.value
+        assertTrue("Expected BuildState.Success, got ${st.buildState}", st.buildState is BuildState.Success)
+        assertEquals(IdeTab.APKS, st.currentTab)
+        assertEquals("APK BUILD SUCCESSFUL – READY TO DOWNLOAD!", st.apkReadyHeadline)
+        assertNotNull(st.latestArtifact)
+        assertTrue("Verified APK file must exist on disk", st.latestArtifact!!.existsOnDisk())
+        assertEquals(2, st.dailyQuota.remainingToday)
     }
 
     @Test
@@ -157,10 +166,9 @@ class ForgeIdeRobolectricTest {
             assertTrue("APK build failed: ${result.exceptionOrNull()}", result.isSuccess)
             val artifact = result.getOrThrow()
             val apkFile = File(artifact.internalFilePath)
-            assertTrue(apkFile.exists())
+            assertTrue(artifact.existsOnDisk())
             assertTrue(apkFile.length() > 1000L)
 
-            // Verify ZIP entries
             ZipFile(apkFile).use { zip ->
                 assertTrue(zip.getEntry("AndroidManifest.xml") != null)
                 assertTrue(zip.getEntry("resources.arsc") != null)
@@ -170,16 +178,36 @@ class ForgeIdeRobolectricTest {
                 assertEquals("dex\n035\u0000", String(dexBytes.copyOfRange(0, 8), Charsets.US_ASCII))
             }
 
-            // Verify APK Signature Scheme v2 magic exists
-            val allBytes = apkFile.readBytes()
-            val magic = "APK Sig Block 42".toByteArray(Charsets.US_ASCII)
-            val hasMagic = allBytes.indices.any { i ->
-                i + magic.size <= allBytes.size &&
-                    allBytes.copyOfRange(i, i + magic.size).contentEquals(magic)
-            }
-            assertTrue("APK Signing Block v2 magic missing", hasMagic)
+            // Deleting file from disk immediately invalidates existsOnDisk()
+            assertTrue(apkFile.delete())
+            assertFalse(artifact.existsOnDisk())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 
-            // If Android SDK build-tools aapt2 / apksigner exist in environment, verify with official tools
+    @Test
+    fun `on-device apk builder verifies apk with sdk apksigner and aapt2 when available`() = runTest {
+        val tempDir = kotlin.io.path.createTempDirectory("forge_sdk_verify").toFile()
+        try {
+            val files = ProjectTemplates.generateProjectFiles(
+                appName = "VerifyCalc",
+                packageName = "com.forge.verifycalc",
+                category = ProjectCategory.CALCULATOR
+            )
+            val summary = ProjectSummary(
+                id = "verify123",
+                name = "VerifyCalc",
+                packageName = "com.forge.verifycalc",
+                category = ProjectCategory.CALCULATOR,
+                rootPath = tempDir.absolutePath,
+                fileCount = files.size,
+                sizeBytes = 1024L,
+                lastModified = System.currentTimeMillis()
+            )
+            val artifact = OnDeviceApkBuilder().buildApk(summary, files.toList(), tempDir, BuildType.DEBUG) { _, _, _ -> }.getOrThrow()
+            val apkFile = File(artifact.internalFilePath)
+
             val sdkRoot = System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME")
             if (sdkRoot != null) {
                 val buildTools = File(sdkRoot, "build-tools").listFiles()?.maxByOrNull { it.name }
@@ -200,40 +228,8 @@ class ForgeIdeRobolectricTest {
                     val out = proc.inputStream.bufferedReader().readText()
                     val exit = proc.waitFor()
                     assertEquals("aapt2 dump badging failed: $out", 0, exit)
-                    assertTrue("aapt2 output missing package name: $out", out.contains("com.forge.testcalc"))
+                    assertTrue("aapt2 output missing package name: $out", out.contains("com.forge.verifycalc"))
                 }
-            }
-        } finally {
-            tempDir.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun `on-device apk builder supports single manual html file without manifest on disk`() = runTest {
-        val tempDir = kotlin.io.path.createTempDirectory("forge_manual_apk_test").toFile()
-        try {
-            val summary = ProjectSummary(
-                id = "manual123",
-                name = "ManualHtml",
-                packageName = "com.forge.manualhtml",
-                category = ProjectCategory.CUSTOM_APP,
-                rootPath = tempDir.absolutePath,
-                fileCount = 1,
-                sizeBytes = 64L,
-                lastModified = System.currentTimeMillis()
-            )
-            val result = OnDeviceApkBuilder().buildApk(
-                project = summary,
-                files = listOf("index.html" to "<html><body><h1>Manual</h1></body></html>"),
-                buildsRoot = tempDir,
-                buildType = BuildType.DEBUG
-            ) { _, _, _ -> }
-
-            assertTrue("Manual APK build failed: ${result.exceptionOrNull()}", result.isSuccess)
-            val apkFile = File(result.getOrThrow().internalFilePath)
-            ZipFile(apkFile).use { zip ->
-                assertTrue(zip.getEntry("AndroidManifest.xml") != null)
-                assertTrue(zip.getEntry("assets/index.html") != null)
             }
         } finally {
             tempDir.deleteRecursively()

@@ -12,10 +12,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -27,18 +41,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.model.BuildMode
+import com.example.model.GitHubWorkflowRunSummary
 import com.example.model.IdeSettings
+import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanPrimary
+import com.example.ui.theme.EmeraldSecondary
 import com.example.ui.theme.IdeBackground
 import com.example.ui.theme.IdeBorder
 import com.example.ui.theme.IdeSurface
+import com.example.ui.theme.IdeSurfaceElevated
 
 @Composable
 fun SettingsScreen(
     settings: IdeSettings,
+    aiEngineNotice: String,
+    isGitHubBusy: Boolean,
+    githubStatusMessage: String?,
+    githubWorkflowRuns: List<GitHubWorkflowRunSummary>,
     onUpdateSettings: ((IdeSettings) -> IdeSettings) -> Unit,
+    onVerifyGitHub: () -> Unit,
+    onCreateGitHubRepo: () -> Unit,
+    onPushToGitHub: () -> Unit,
+    onRefreshGitHubRuns: () -> Unit,
+    onDownloadGitHubArtifact: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -49,7 +77,177 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("IDE & Build Settings", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+            Text("IDE, GitHub & API Settings", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+        }
+
+        // GitHub Repository & Actions Integration
+        item {
+            Surface(
+                color = IdeSurface,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, IdeBorder, RoundedCornerShape(14.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("GitHub & GitHub Actions APK Builds", style = MaterialTheme.typography.titleMedium, color = CyanPrimary)
+                    Text(
+                        text = "Store generated Android source code in GitHub and compile release/debug APKs automatically via .github/workflows/android-apk.yml.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = settings.githubOwner,
+                            onValueChange = { v -> onUpdateSettings { it.copy(githubOwner = v) } },
+                            label = { Text("GitHub Username / Org") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("settings_github_owner")
+                        )
+                        OutlinedTextField(
+                            value = settings.githubRepo,
+                            onValueChange = { v -> onUpdateSettings { it.copy(githubRepo = v) } },
+                            label = { Text("Repository") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("settings_github_repo")
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = settings.githubBranch,
+                        onValueChange = { v -> onUpdateSettings { it.copy(githubBranch = v) } },
+                        label = { Text("Branch (default: main)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = settings.githubToken,
+                        onValueChange = { v -> onUpdateSettings { it.copy(githubToken = v) } },
+                        label = { Text("GitHub Personal Access Token (PAT)") },
+                        placeholder = { Text("ghp_... or github_pat_...") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("settings_github_token")
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onVerifyGitHub,
+                            enabled = !isGitHubBusy,
+                            modifier = Modifier.weight(1f).height(46.dp)
+                        ) {
+                            Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Verify")
+                        }
+                        OutlinedButton(
+                            onClick = onCreateGitHubRepo,
+                            enabled = !isGitHubBusy,
+                            modifier = Modifier.weight(1f).height(46.dp)
+                        ) {
+                            Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Create Repo")
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onPushToGitHub,
+                            enabled = !isGitHubBusy,
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldSecondary, contentColor = IdeBackground)
+                        ) {
+                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Push & Run Actions", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onRefreshGitHubRuns,
+                            enabled = !isGitHubBusy,
+                            modifier = Modifier.height(46.dp)
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh Runs", modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    if (!githubStatusMessage.isNullOrBlank()) {
+                        Surface(
+                            color = IdeSurfaceElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = githubStatusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CyanPrimary,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    if (githubWorkflowRuns.isNotEmpty()) {
+                        Text("Recent GitHub Actions Builds", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                        githubWorkflowRuns.take(4).forEach { run ->
+                            Surface(
+                                color = IdeSurfaceElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth().border(1.dp, IdeBorder, RoundedCornerShape(10.dp))
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "${run.name} • ${run.status} (${run.conclusion ?: "running"})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (run.conclusion == "success") EmeraldSecondary else AmberWarning
+                                    )
+                                    run.artifacts.forEach { art ->
+                                        Button(
+                                            onClick = { onDownloadGitHubArtifact(art.archiveDownloadUrl) },
+                                            modifier = Modifier.fillMaxWidth().height(42.dp)
+                                        ) {
+                                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Pull APK Artifact: ${art.name}")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // API Keys & Permissions Setup Instructions
+        item {
+            Surface(
+                color = IdeSurface,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, IdeBorder, RoundedCornerShape(14.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("API & GitHub Setup Instructions", style = MaterialTheme.typography.titleMedium, color = CyanPrimary)
+                    Text(
+                        text = "• Google AI / Gemini: $aiEngineNotice",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AmberWarning
+                    )
+                    Text(
+                        text = "• GitHub PAT Permissions: Create a GitHub token at github.com/settings/tokens with 'repo' and 'workflow' scopes so ForgeIDE can push generated projects and trigger GitHub Actions APK builds.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "• Daily Free Builds: Up to 3 complete app generations per day are enabled locally at zero cost (unlimited manual edits & APK rebuilds).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
 
         // Editor Preferences
@@ -178,37 +376,6 @@ fun SettingsScreen(
                             valueRange = 15f..180f
                         )
                     }
-                }
-            }
-        }
-
-        // Troubleshooting & Stability Guide
-        item {
-            Surface(
-                color = IdeSurface,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, IdeBorder, RoundedCornerShape(14.dp))
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Troubleshooting & Device Tips", style = MaterialTheme.typography.titleMedium, color = CyanPrimary)
-                    Text(
-                        text = "• Install blocked: Enable 'Allow from this source' in Android Settings when prompted by the INSTALL button.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "• XML or syntax errors: Open the Diagnostics badge in the Editor toolbar to jump directly to the failing line.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "• Full native Gradle/Kotlin dependencies: Switch Build Engine to Remote Cloud Gradle and point to your Gradle build endpoint.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
                 }
             }
         }

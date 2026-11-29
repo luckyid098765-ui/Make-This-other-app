@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -22,8 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayCircle
@@ -106,6 +107,14 @@ fun ForgeIdeRoot(viewModel: IdeViewModel = viewModel()) {
         }
     }
 
+    val pickIconPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.updateBuilderCustomIconUri(uri.toString())
+        }
+    }
+
     val unknownSourcesLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
@@ -143,7 +152,6 @@ fun ForgeIdeRoot(viewModel: IdeViewModel = viewModel()) {
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 IdeTopHeaderBar(
-                    isCodingActive = uiState.isCodingActive,
                     activeProject = uiState.activeProject,
                     errorCount = errorCount,
                     warningCount = warningCount,
@@ -166,12 +174,11 @@ fun ForgeIdeRoot(viewModel: IdeViewModel = viewModel()) {
                         .imePadding()
                 ) {
                     BottomApkActionBar(
-                        isCodingActive = uiState.isCodingActive,
                         latestArtifact = uiState.latestArtifact,
                         buildState = uiState.buildState,
                         isDownloading = uiState.isDownloadingApk,
                         hasActiveProject = uiState.activeProject != null,
-                        onBuildClick = { viewModel.startBuild(BuildType.DEBUG) },
+                        onBuildClick = { viewModel.startBuild(BuildType.DEBUG, openDownloadsOnSuccess = true) },
                         onDownloadClick = { viewModel.downloadApk(it) },
                         onInstallClick = { viewModel.installApk(it) }
                     )
@@ -240,18 +247,39 @@ fun ForgeIdeRoot(viewModel: IdeViewModel = viewModel()) {
                             projects = uiState.projects,
                             activeProject = uiState.activeProject,
                             artifacts = uiState.artifacts,
-                            isCodingActive = uiState.isCodingActive,
-                            manualCodeInput = uiState.manualCodeInput,
-                            manualFileName = uiState.manualFileName,
-                            manualProjectName = uiState.manualProjectName,
-                            onManualCodeChange = { viewModel.updateManualCodeInput(it) },
-                            onManualFileNameChange = { viewModel.updateManualFileName(it) },
-                            onManualProjectNameChange = { viewModel.updateManualProjectName(it) },
-                            onStartCoding = { viewModel.startManualCoding() },
-                            onDeactivateCoding = { viewModel.deactivateCodingMode() },
+                            latestVerifiedArtifact = uiState.latestArtifact,
+                            apkReadyHeadline = uiState.apkReadyHeadline,
+                            builderAppName = uiState.builderAppName,
+                            builderPackageName = uiState.builderPackageName,
+                            builderCategory = uiState.builderCategory,
+                            builderPrompt = uiState.builderPrompt,
+                            builderIconConfig = uiState.builderIconConfig,
+                            dailyQuota = uiState.dailyQuota,
+                            isGeneratingApp = uiState.isGeneratingApp,
+                            aiEngineNotice = uiState.aiEngineNotice,
+                            lastAutoFixSummary = uiState.lastAutoFixSummary,
+                            settings = settings,
+                            isGitHubBusy = uiState.isGitHubBusy,
+                            onBuilderAppNameChange = { viewModel.updateBuilderAppName(it) },
+                            onBuilderPackageNameChange = { viewModel.updateBuilderPackageName(it) },
+                            onBuilderCategoryChange = { viewModel.updateBuilderCategory(it) },
+                            onBuilderPromptChange = { viewModel.updateBuilderPrompt(it) },
+                            onIconStyleChange = { viewModel.updateBuilderIconStyle(it) },
+                            onIconAccentChange = { viewModel.updateBuilderIconAccent(it) },
+                            onPickIconPhotoClick = {
+                                pickIconPhotoLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            onGenerateAndBuildClick = { viewModel.generateAndBuildApp(autoBuildApk = true) },
+                            onOpenDownloadsTab = { viewModel.selectTab(IdeTab.APKS) },
+                            onDownloadApk = { viewModel.downloadApk(it) },
+                            onInstallApk = { viewModel.installApk(it) },
                             onOpenProject = { viewModel.openProject(it, switchToEditor = true) },
                             onDeleteProject = { viewModel.deleteProject(it) },
-                            onImportZipClick = { importZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) }
+                            onImportZipClick = { importZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) },
+                            onPushToGitHubClick = { viewModel.pushActiveProjectToGitHub(triggerWorkflowAfterPush = true) },
+                            onOpenSettingsTab = { viewModel.selectTab(IdeTab.SETTINGS) }
                         )
 
                         IdeTab.EXPLORER -> ProjectExplorerScreen(
@@ -269,13 +297,12 @@ fun ForgeIdeRoot(viewModel: IdeViewModel = viewModel()) {
                         )
 
                         IdeTab.EDITOR -> CodeEditorScreen(
-                            isCodingActive = uiState.isCodingActive,
                             openTabs = uiState.openTabs,
                             activeTab = uiState.openTabs.firstOrNull { it.relativePath == uiState.activeTabPath },
                             diagnostics = uiState.diagnostics,
                             settings = settings,
                             showDiagnosticsDrawer = showDiagnosticsDrawer,
-                            onGoToManualInput = { viewModel.selectTab(IdeTab.DASHBOARD) },
+                            onAutoFix = { viewModel.autoFixActiveProject() },
                             onToggleDiagnosticsDrawer = { showDiagnosticsDrawer = !showDiagnosticsDrawer },
                             onSelectTab = { viewModel.openFile(it, switchToEditor = false) },
                             onCloseTab = { viewModel.closeFileTab(it) },
@@ -319,7 +346,8 @@ fun ForgeIdeRoot(viewModel: IdeViewModel = viewModel()) {
                         IdeTab.APKS -> ApkManagerScreen(
                             artifacts = uiState.artifacts,
                             lastDownloadedSummary = uiState.lastDownloadedSummary,
-                            onBuildNewDebug = { viewModel.startBuild(BuildType.DEBUG) },
+                            apkReadyHeadline = uiState.apkReadyHeadline,
+                            onBuildNewDebug = { viewModel.startBuild(BuildType.DEBUG, openDownloadsOnSuccess = true) },
                             onDownloadApk = { viewModel.downloadApk(it) },
                             onInstallApk = { viewModel.installApk(it) },
                             onDeleteArtifact = { viewModel.deleteArtifact(it) }
@@ -327,7 +355,16 @@ fun ForgeIdeRoot(viewModel: IdeViewModel = viewModel()) {
 
                         IdeTab.SETTINGS -> SettingsScreen(
                             settings = settings,
-                            onUpdateSettings = { viewModel.updateSettings(it) }
+                            aiEngineNotice = uiState.aiEngineNotice,
+                            isGitHubBusy = uiState.isGitHubBusy,
+                            githubStatusMessage = uiState.githubStatusMessage,
+                            githubWorkflowRuns = uiState.githubWorkflowRuns,
+                            onUpdateSettings = { viewModel.updateSettings(it) },
+                            onVerifyGitHub = { viewModel.verifyGitHubConnection() },
+                            onCreateGitHubRepo = { viewModel.createGitHubRepoForActiveProject() },
+                            onPushToGitHub = { viewModel.pushActiveProjectToGitHub(triggerWorkflowAfterPush = true) },
+                            onRefreshGitHubRuns = { viewModel.refreshGitHubWorkflowRuns() },
+                            onDownloadGitHubArtifact = { viewModel.downloadGitHubActionApk(it) }
                         )
                     }
                 }
@@ -352,6 +389,6 @@ private fun tabIcon(tab: IdeTab): ImageVector = when (tab) {
     IdeTab.EDITOR -> Icons.Default.Code
     IdeTab.PREVIEW -> Icons.Default.PlayCircle
     IdeTab.CONSOLE -> Icons.Default.Terminal
-    IdeTab.APKS -> Icons.Default.Android
+    IdeTab.APKS -> Icons.Default.Download
     IdeTab.SETTINGS -> Icons.Default.Settings
 }

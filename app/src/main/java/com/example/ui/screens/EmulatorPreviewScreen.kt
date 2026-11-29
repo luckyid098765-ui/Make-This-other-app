@@ -194,7 +194,7 @@ fun EmulatorPreviewScreen(
                 when {
                     activeProject == null -> {
                         Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                            Text("Waiting for Your Code...", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Generate or open an app to preview.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     payload.errorMessage != null -> {

@@ -19,8 +19,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,7 +43,10 @@ import androidx.compose.ui.unit.dp
 import com.example.model.ApkArtifact
 import com.example.model.BuildType
 import com.example.ui.IdeViewModel
+import com.example.ui.theme.CrimsonContainer
+import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.CyanPrimary
+import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldSecondary
 import com.example.ui.theme.IdeBackground
 import com.example.ui.theme.IdeBorder
@@ -56,6 +61,7 @@ import java.util.Locale
 fun ApkManagerScreen(
     artifacts: List<ApkArtifact>,
     lastDownloadedSummary: String?,
+    apkReadyHeadline: String?,
     onBuildNewDebug: () -> Unit,
     onDownloadApk: (ApkArtifact) -> Unit,
     onInstallApk: (ApkArtifact) -> Unit,
@@ -63,6 +69,7 @@ fun ApkManagerScreen(
     modifier: Modifier = Modifier
 ) {
     val dateFmt = remember { SimpleDateFormat("MMM dd, HH:mm:ss", Locale.US) }
+    val verifiedArtifacts = remember(artifacts) { artifacts.filter { it.existsOnDisk() } }
 
     Column(
         modifier = modifier
@@ -78,15 +85,78 @@ fun ApkManagerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("APK Manager", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        text = "${artifacts.size} compiled package(s) ready",
+                        text = "APK Downloads & History",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${verifiedArtifacts.size} verified APK(s) ready on device",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Button(onClick = onBuildNewDebug, modifier = Modifier.height(42.dp)) {
+                Button(
+                    onClick = onBuildNewDebug,
+                    modifier = Modifier
+                        .height(44.dp)
+                        .testTag("downloads_build_apk_btn")
+                ) {
                     Text("Build Debug APK")
+                }
+            }
+        }
+
+        if (apkReadyHeadline != null && verifiedArtifacts.isNotEmpty()) {
+            val topArtifact = verifiedArtifacts.first()
+            Surface(
+                color = EmeraldContainer.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .border(1.dp, EmeraldSecondary, RoundedCornerShape(14.dp))
+                    .testTag("downloads_apk_ready_banner")
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = EmeraldSecondary)
+                        Text(
+                            text = "APK BUILD SUCCESSFUL – READY TO DOWNLOAD!",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = EmeraldSecondary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = "Direct APK File: ${topArtifact.fileName} (${IdeViewModel.formatSize(topArtifact.sizeBytes)})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { onDownloadApk(topArtifact) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .testTag("direct_download_apk_btn"),
+                            colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("DOWNLOAD APK NOW", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { onInstallApk(topArtifact) },
+                            modifier = Modifier
+                                .height(46.dp)
+                                .testTag("direct_install_apk_btn")
+                        ) {
+                            Icon(Icons.Default.InstallMobile, contentDescription = null, tint = EmeraldSecondary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("INSTALL", color = EmeraldSecondary, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
@@ -96,7 +166,7 @@ fun ApkManagerScreen(
                 color = EmeraldSecondary.copy(alpha = 0.14f),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
                     .border(1.dp, EmeraldSecondary, RoundedCornerShape(10.dp))
             ) {
                 Text(
@@ -110,10 +180,18 @@ fun ApkManagerScreen(
 
         if (artifacts.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(24.dp)
+                ) {
                     Icon(Icons.Default.Android, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(48.dp))
-                    Text("No APKs compiled yet", style = MaterialTheme.typography.titleMedium)
-                    Text("Build a Debug or Release APK to download and install on this device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("No Verified APKs Yet", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Generate an app on Home or tap Build Debug APK. Download links only appear once a real APK file is compiled and verified.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         } else {
@@ -122,6 +200,7 @@ fun ApkManagerScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(artifacts, key = { it.id }) { art ->
+                    val fileExists = art.existsOnDisk()
                     Surface(
                         color = IdeSurface,
                         shape = RoundedCornerShape(14.dp),
@@ -158,7 +237,7 @@ fun ApkManagerScreen(
                                 }
                                 IconButton(
                                     onClick = { onDeleteArtifact(art) },
-                                    modifier = Modifier.size(44.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(Icons.Default.DeleteOutline, contentDescription = "Delete APK", tint = MaterialTheme.colorScheme.error)
                                 }
@@ -183,23 +262,44 @@ fun ApkManagerScreen(
                                 )
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = { onDownloadApk(art) },
-                                    modifier = Modifier.weight(1f).height(46.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary)
-                                ) {
-                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("DOWNLOAD APK", fontWeight = FontWeight.Bold)
+                            if (fileExists) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = { onDownloadApk(art) },
+                                        modifier = Modifier.weight(1f).height(48.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary)
+                                    ) {
+                                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("DOWNLOAD APK", fontWeight = FontWeight.Bold)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onInstallApk(art) },
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.InstallMobile, contentDescription = null, tint = EmeraldSecondary, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("INSTALL", color = EmeraldSecondary, fontWeight = FontWeight.Bold)
+                                    }
                                 }
-                                OutlinedButton(
-                                    onClick = { onInstallApk(art) },
-                                    modifier = Modifier.height(46.dp)
+                            } else {
+                                Surface(
+                                    color = CrimsonContainer.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(Icons.Default.InstallMobile, contentDescription = null, tint = EmeraldSecondary, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("INSTALL", color = EmeraldSecondary, fontWeight = FontWeight.Bold)
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = CrimsonError, modifier = Modifier.size(16.dp))
+                                        Text(
+                                            text = "APK file no longer exists on disk. Rebuild to regenerate.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = CrimsonError
+                                        )
+                                    }
                                 }
                             }
                         }

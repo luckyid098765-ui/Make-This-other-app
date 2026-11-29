@@ -126,11 +126,20 @@ class OnDeviceApkBuilder {
 
             ApkSignerV2.buildAndSignApk(entries, apkFile)
 
+            if (!apkFile.exists() || apkFile.length() < 1000L) {
+                throw IllegalStateException("APK verification failed: output file missing or empty.")
+            }
+            java.util.zip.ZipFile(apkFile).use { zip ->
+                checkNotNull(zip.getEntry("AndroidManifest.xml")) { "APK verification failed: missing AndroidManifest.xml" }
+                checkNotNull(zip.getEntry("resources.arsc")) { "APK verification failed: missing resources.arsc" }
+                checkNotNull(zip.getEntry("classes.dex")) { "APK verification failed: missing classes.dex" }
+            }
+
             val sha256 = MessageDigest.getInstance("SHA-256")
                 .digest(apkFile.readBytes())
                 .joinToString("") { "%02x".format(it) }
 
-            onProgress(100, "BUILD SUCCESSFUL!", "[DONE] Generated $apkFileName (${apkFile.length()} bytes) | SHA-256: ${sha256.take(16)}...")
+            onProgress(100, "APK BUILD SUCCESSFUL – READY TO DOWNLOAD!", "[DONE] Verified $apkFileName (${apkFile.length()} bytes) | SHA-256: ${sha256.take(16)}...")
 
             ApkArtifact(
                 id = UUID.randomUUID().toString().take(10),

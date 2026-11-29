@@ -17,22 +17,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,49 +53,74 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.ApkArtifact
+import com.example.model.AppIconConfig
+import com.example.model.AppIconStyle
+import com.example.model.DailyQuotaState
+import com.example.model.IdeSettings
+import com.example.model.ProjectCategory
 import com.example.model.ProjectSummary
 import com.example.ui.IdeViewModel
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanPrimary
+import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldSecondary
 import com.example.ui.theme.IdeBackground
 import com.example.ui.theme.IdeBorder
 import com.example.ui.theme.IdeSurface
 import com.example.ui.theme.IdeSurfaceElevated
-import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.VioletTertiary
+
+private val IconAccentSwatches = listOf(
+    "#38BDF8" to Color(0xFF38BDF8),
+    "#3FB950" to Color(0xFF3FB950),
+    "#A371F7" to Color(0xFFA371F7),
+    "#F59E0B" to Color(0xFFF59E0B),
+    "#F43F5E" to Color(0xFFF43F5E)
+)
 
 @Composable
 fun DashboardScreen(
     projects: List<ProjectSummary>,
     activeProject: ProjectSummary?,
     artifacts: List<ApkArtifact>,
-    isCodingActive: Boolean,
-    manualCodeInput: String,
-    manualFileName: String,
-    manualProjectName: String,
-    onManualCodeChange: (String) -> Unit,
-    onManualFileNameChange: (String) -> Unit,
-    onManualProjectNameChange: (String) -> Unit,
-    onStartCoding: () -> Unit,
-    onDeactivateCoding: () -> Unit,
+    latestVerifiedArtifact: ApkArtifact?,
+    apkReadyHeadline: String?,
+    builderAppName: String,
+    builderPackageName: String,
+    builderCategory: ProjectCategory,
+    builderPrompt: String,
+    builderIconConfig: AppIconConfig,
+    dailyQuota: DailyQuotaState,
+    isGeneratingApp: Boolean,
+    aiEngineNotice: String,
+    lastAutoFixSummary: String?,
+    settings: IdeSettings,
+    isGitHubBusy: Boolean,
+    onBuilderAppNameChange: (String) -> Unit,
+    onBuilderPackageNameChange: (String) -> Unit,
+    onBuilderCategoryChange: (ProjectCategory) -> Unit,
+    onBuilderPromptChange: (String) -> Unit,
+    onIconStyleChange: (AppIconStyle) -> Unit,
+    onIconAccentChange: (String) -> Unit,
+    onPickIconPhotoClick: () -> Unit,
+    onGenerateAndBuildClick: () -> Unit,
+    onOpenDownloadsTab: () -> Unit,
+    onDownloadApk: (ApkArtifact) -> Unit,
+    onInstallApk: (ApkArtifact) -> Unit,
     onOpenProject: (ProjectSummary) -> Unit,
     onDeleteProject: (ProjectSummary) -> Unit,
     onImportZipClick: () -> Unit,
+    onPushToGitHubClick: () -> Unit,
+    onOpenSettingsTab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val clipboard = LocalClipboardManager.current
-
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -109,7 +139,7 @@ fun DashboardScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_studio_hero_1795923912732),
-                    contentDescription = "ForgeIDE Manual Coding Studio",
+                    contentDescription = "ForgeIDE Mobile App Builder",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -133,33 +163,55 @@ fun DashboardScreen(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(if (isCodingActive) EmeraldSecondary else AmberWarning)
-                        )
-                        Text(
-                            text = if (isCodingActive) "MANUAL CODING MODE • ACTIVE" else "MANUAL CODING MODE • STANDBY",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isCodingActive) EmeraldSecondary else AmberWarning,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(EmeraldSecondary)
+                            )
+                            Text(
+                                text = "MOBILE APP BUILDER",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = EmeraldSecondary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Surface(
+                            color = IdeSurfaceElevated.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(99.dp),
+                            modifier = Modifier.border(
+                                1.dp,
+                                if (dailyQuota.canGenerate) CyanPrimary else AmberWarning,
+                                RoundedCornerShape(99.dp)
+                            )
+                        ) {
+                            Text(
+                                text = "Free Builds: ${dailyQuota.remainingToday}/${dailyQuota.dailyLimit} left today",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (dailyQuota.canGenerate) CyanPrimary else AmberWarning,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
 
                     Column {
                         Text(
-                            text = if (isCodingActive) "Workspace Ready: ${activeProject?.name ?: "Active"}" else "Waiting for Your Code...",
+                            text = "Build & Install Android APKs on Your Phone",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.testTag("manual_waiting_status_text")
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "No automatic or fake code is generated. Paste your code below and click Start Coding.",
+                            text = "No PC required • 3 free apps/day • On-device & GitHub Actions APK compiler",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -168,60 +220,105 @@ fun DashboardScreen(
             }
         }
 
-        // Manual Coding Input Card
+        // Verified APK Ready Banner (Only shown when verified APK exists on disk)
+        if (apkReadyHeadline != null && latestVerifiedArtifact != null && latestVerifiedArtifact.existsOnDisk()) {
+            item {
+                Surface(
+                    color = EmeraldContainer.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, EmeraldSecondary, RoundedCornerShape(16.dp))
+                        .testTag("dashboard_apk_ready_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = EmeraldSecondary)
+                                Text(
+                                    text = apkReadyHeadline,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = EmeraldSecondary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${latestVerifiedArtifact.fileName} • ${IdeViewModel.formatSize(latestVerifiedArtifact.sizeBytes)} • Verified SHA-256",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onDownloadApk(latestVerifiedArtifact) },
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary)
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("DOWNLOAD APK", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { onInstallApk(latestVerifiedArtifact) },
+                                modifier = Modifier.height(46.dp)
+                            ) {
+                                Icon(Icons.Default.InstallMobile, contentDescription = null, tint = EmeraldSecondary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("INSTALL", color = EmeraldSecondary, fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(onClick = onOpenDownloadsTab) {
+                                Text("Downloads Tab", color = CyanPrimary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Transparent AI / Platform Limitations Notice
+        item {
+            Surface(
+                color = IdeSurface,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, AmberWarning.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = null, tint = AmberWarning, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = aiEngineNotice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // App Builder Form Card
         item {
             Surface(
                 color = IdeSurface,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(
-                        width = 1.dp,
-                        color = if (manualCodeInput.isNotBlank()) CyanPrimary else IdeBorder,
-                        shape = RoundedCornerShape(16.dp)
-                    )
+                    .border(1.dp, IdeBorder, RoundedCornerShape(16.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(
-                                imageVector = if (manualCodeInput.isBlank() && !isCodingActive) Icons.Default.Lock else Icons.Default.Code,
-                                contentDescription = null,
-                                tint = if (manualCodeInput.isNotBlank()) CyanPrimary else AmberWarning
-                            )
-                            Text(
-                                text = "Manual Code Input Box",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(
-                                onClick = {
-                                    clipboard.getText()?.text?.let { onManualCodeChange(it) }
-                                },
-                                modifier = Modifier.testTag("manual_paste_btn")
-                            ) {
-                                Icon(Icons.Default.ContentPaste, contentDescription = "Paste code", modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Paste")
-                            }
-                            if (manualCodeInput.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { onManualCodeChange("") },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(Icons.Default.Clear, contentDescription = "Clear pasted code")
-                                }
-                            }
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CyanPrimary)
+                        Text("Create & Build New Android App", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     }
 
                     Row(
@@ -229,125 +326,203 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(
-                            value = manualProjectName,
-                            onValueChange = onManualProjectNameChange,
-                            label = { Text("Project Name") },
+                            value = builderAppName,
+                            onValueChange = onBuilderAppNameChange,
+                            label = { Text("App Name") },
                             singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("manual_project_name_input")
+                            modifier = Modifier.weight(1f).testTag("builder_app_name_input")
                         )
                         OutlinedTextField(
-                            value = manualFileName,
-                            onValueChange = onManualFileNameChange,
-                            label = { Text("File Name (e.g. Main.kt, index.html)") },
+                            value = builderPackageName,
+                            onValueChange = onBuilderPackageNameChange,
+                            label = { Text("Package Name") },
                             singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("manual_file_name_input")
+                            modifier = Modifier.weight(1f).testTag("builder_package_name_input")
                         )
                     }
 
-                    OutlinedTextField(
-                        value = manualCodeInput,
-                        onValueChange = onManualCodeChange,
-                        placeholder = {
-                            Text(
-                                text = "Waiting for Your Code...\nPaste your Kotlin, Java, XML, HTML, CSS, JavaScript, or Python code here.",
-                                fontFamily = JetBrainsMonoFamily,
-                                style = MaterialTheme.typography.bodySmall
+                    Text("App / Game Template Type", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(ProjectCategory.entries) { cat ->
+                            FilterChip(
+                                selected = cat == builderCategory,
+                                onClick = { onBuilderCategoryChange(cat) },
+                                label = { Text(cat.title) }
                             )
-                        },
-                        textStyle = TextStyle(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        minLines = 8,
-                        maxLines = 14,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("manual_code_input_box")
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = builderPrompt,
+                        onValueChange = onBuilderPromptChange,
+                        label = { Text("App Features / Prompt") },
+                        placeholder = { Text("Describe screens, game rules, or custom features...") },
+                        minLines = 3,
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth().testTag("builder_prompt_input")
                     )
+
+                    // App Icon Customizer
+                    Text("App Icon Customization", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(AppIconStyle.entries) { style ->
+                            FilterChip(
+                                selected = builderIconConfig.style == style,
+                                onClick = { onIconStyleChange(style) },
+                                label = { Text(style.label) }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconAccentSwatches.forEach { (hex, color) ->
+                                val selected = builderIconConfig.accentHex.equals(hex, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                        .border(
+                                            width = if (selected) 3.dp else 1.dp,
+                                            color = if (selected) Color.White else IdeBorder,
+                                            shape = CircleShape
+                                        )
+                                        .clickable { onIconAccentChange(hex) }
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onPickIconPhotoClick,
+                            modifier = Modifier.height(42.dp).testTag("builder_pick_icon_photo_btn")
+                        ) {
+                            Icon(Icons.Default.Image, contentDescription = "Pick custom icon image", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (builderIconConfig.customImageUri != null) "Photo Set" else "Pick Icon Photo")
+                        }
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
-                            onClick = onStartCoding,
-                            enabled = manualCodeInput.isNotBlank(),
+                            onClick = onGenerateAndBuildClick,
+                            enabled = !isGeneratingApp && dailyQuota.canGenerate,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
-                                .testTag("start_coding_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldSecondary,
-                                contentColor = IdeBackground,
-                                disabledContainerColor = IdeSurfaceElevated,
-                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
+                                .height(50.dp)
+                                .testTag("generate_build_apk_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldSecondary, contentColor = IdeBackground),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Start Coding", fontWeight = FontWeight.Bold)
+                            if (isGeneratingApp) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = IdeBackground)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Generating & Building...", fontWeight = FontWeight.Bold)
+                            } else {
+                                Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (dailyQuota.canGenerate) "GENERATE & BUILD APK" else "DAILY LIMIT (3/3) REACHED",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
 
                         OutlinedButton(
                             onClick = onImportZipClick,
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("dashboard_import_zip_btn"),
+                            modifier = Modifier.height(50.dp),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Import ZIP")
+                            Icon(Icons.Default.UploadFile, contentDescription = "Import ZIP", modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("ZIP")
                         }
                     }
 
-                    if (isCodingActive) {
-                        OutlinedButton(
-                            onClick = onDeactivateCoding,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                                .testTag("reset_manual_mode_button")
+                    if (!lastAutoFixSummary.isNullOrBlank()) {
+                        Text(
+                            text = "Auto-Fix Applied: $lastAutoFixSummary",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        // GitHub Actions Quick Integration Card
+        item {
+            Surface(
+                color = IdeSurface,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, IdeBorder, RoundedCornerShape(14.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("GitHub & Actions CI/CD", style = MaterialTheme.typography.titleMedium, color = CyanPrimary)
+                        TextButton(onClick = onOpenSettingsTab) { Text("Configure") }
+                    }
+                    val hasRepo = settings.githubOwner.isNotBlank() && settings.githubRepo.isNotBlank() && settings.githubToken.isNotBlank()
+                    Text(
+                        text = if (hasRepo) {
+                            "Target Repo: ${settings.githubOwner}/${settings.githubRepo} (${settings.githubBranch})"
+                        } else {
+                            "Add your GitHub username, repo, and PAT ('repo' + 'workflow' scopes) in Settings to push source code and build APKs with GitHub Actions."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = if (hasRepo) onPushToGitHubClick else onOpenSettingsTab,
+                            enabled = !isGitHubBusy && activeProject != null,
+                            modifier = Modifier.weight(1f).height(44.dp)
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Reset to Waiting Mode")
+                            Text(if (hasRepo) "Push & Build on GitHub" else "Set Up GitHub Integration")
                         }
                     }
                 }
             }
         }
 
-        // Studio Quick Metrics
+        // Studio Metrics
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MetricTile("State", if (isCodingActive) "Active" else "Waiting", if (isCodingActive) EmeraldSecondary else AmberWarning, Modifier.weight(1f))
-                MetricTile("Workspaces", "${projects.size}", CyanPrimary, Modifier.weight(1f))
-                MetricTile("Built APKs", "${artifacts.size}", VioletTertiary, Modifier.weight(1f))
+                MetricTile("Free Today", "${dailyQuota.remainingToday}/${dailyQuota.dailyLimit}", CyanPrimary, Modifier.weight(1f))
+                MetricTile("Projects", "${projects.size}", EmeraldSecondary, Modifier.weight(1f))
+                MetricTile("Verified APKs", "${artifacts.count { it.existsOnDisk() }}", VioletTertiary, Modifier.weight(1f))
             }
         }
 
-        // Existing Saved User Workspaces
+        // Projects List
         if (projects.isNotEmpty()) {
             item {
                 Text(
-                    text = "Saved Code Workspaces",
+                    text = "Generated & Saved Apps",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
             items(projects, key = { it.id }) { proj ->
-                val isActive = activeProject?.id == proj.id && isCodingActive
+                val isActive = activeProject?.id == proj.id
                 Surface(
                     color = if (isActive) IdeSurfaceElevated else IdeSurface,
                     shape = RoundedCornerShape(14.dp),
@@ -370,25 +545,15 @@ fun DashboardScreen(
                         Icon(Icons.Default.Android, contentDescription = null, tint = CyanPrimary)
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = proj.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (isActive) {
-                                    Text(
-                                        text = "ACTIVE",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = EmeraldSecondary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
                             Text(
-                                text = "${proj.packageName} • ${proj.fileCount} file(s) • ${IdeViewModel.formatSize(proj.sizeBytes)}",
+                                text = proj.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${proj.packageName} • ${proj.category.title} • ${proj.fileCount} files",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -396,10 +561,10 @@ fun DashboardScreen(
                             )
                         }
                         IconButton(onClick = { onOpenProject(proj) }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = "Open workspace", tint = CyanPrimary)
+                            Icon(Icons.Default.FolderOpen, contentDescription = "Open project", tint = CyanPrimary)
                         }
                         IconButton(onClick = { onDeleteProject(proj) }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete workspace", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete project", tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }

@@ -153,6 +153,47 @@ class ProjectFileRepository(
         )
     }
 
+    suspend fun createProjectFromFiles(
+        name: String,
+        packageName: String,
+        category: ProjectCategory,
+        files: Map<String, String>
+    ): ProjectSummary = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString().take(8)
+        val safeFolder = name.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "App_$id" }
+        val rootDir = File(projectsRoot, "${safeFolder}_$id").apply { mkdirs() }
+
+        files.forEach { (relPath, content) ->
+            val target = resolveSafeFile(rootDir.absolutePath, relPath)
+            target.parentFile?.mkdirs()
+            target.writeText(content)
+        }
+
+        val now = System.currentTimeMillis()
+        projectDao.upsert(
+            ProjectEntity(
+                id = id,
+                name = name,
+                packageName = packageName,
+                categoryName = category.name,
+                rootPath = rootDir.absolutePath,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+        val stats = computeDirStats(rootDir)
+        ProjectSummary(
+            id = id,
+            name = name,
+            packageName = packageName,
+            category = category,
+            rootPath = rootDir.absolutePath,
+            fileCount = stats.first,
+            sizeBytes = stats.second,
+            lastModified = now
+        )
+    }
+
     suspend fun importZipProject(
         zipUri: Uri,
         projectName: String
