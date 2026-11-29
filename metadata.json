@@ -1,0 +1,6 @@
+{
+  "name": "ForgeIDE",
+  "description": "Mobile Android App & Game Development Studio for coding, live previewing, building, and installing APKs directly on Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
